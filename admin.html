@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<script src="config.js"></script>
+<script src="bridge.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f4f2ee;color:#0d0d0c;font:15px/1.4 'Inter Tight',system-ui,sans-serif;overflow-x:hidden}
+h1{margin:0;font-weight:600;letter-spacing:-2px;line-height:1;overflow-wrap:anywhere}p{margin:0}
+button,.btn,select,input,textarea{font:600 15px 'Inter Tight',system-ui,sans-serif;border:0;border-radius:8px;padding:13px 18px;background:#fff;color:#0d0d0c;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.45}.lime{background:#e4f222}.dark{background:#0d0d0c;color:#fff}
+.full{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;background:#000e;color:#fff}
+iframe{border:0;width:min(900px,100%);height:65vh}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+header,#tools,#stats,.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header{justify-content:space-between;padding:16px clamp(14px,3vw,32px)}h1{font-size:clamp(32px,6vw,48px)}
+#login{max-width:320px;margin:15vh auto;display:grid;gap:12px;padding:0 16px}
+#app{padding:0 clamp(14px,3vw,32px) 30px;display:grid;gap:14px}
+#stats div{flex:1;min-width:90px;background:#fff;border-radius:12px;padding:16px}#stats b{display:block;font-size:clamp(28px,6vw,52px);font-weight:400}
+#status{text-align:center}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}
+figure{margin:0;padding:8px;background:#fff;border-radius:14px;box-shadow:0 14px 26px #0002;overflow-wrap:anywhere}
+figure img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;background:#35565f;cursor:pointer}
+figure .btn,figure button{padding:7px 9px;font-size:13px;background:#f4f2ee}
+#show{background:#0d0d0c;touch-action:pan-y}
+#slideArea{flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;perspective:1200px;overflow:hidden}
+#slideArea>*{max-width:100%;max-height:100%;border-radius:14px}
+#qrModal .box{position:relative;overflow:hidden;border-radius:28px;padding:6px;text-align:center;color:#0d0d0c;animation:pop .6s cubic-bezier(.2,1.5,.4,1)}
+.box::before{content:"";position:absolute;inset:-60%;background:conic-gradient(#e4f222,#2f5d50,#6b3f5c,#3f4a7a,#e4f222);animation:spin 5s linear infinite}
+.inner{position:relative;background:#fff;border-radius:23px;padding:24px;display:grid;gap:14px;justify-items:center}
+.qrwrap{position:relative}.qrwrap::after{content:"";position:absolute;left:0;right:0;height:3px;background:#e4f222;box-shadow:0 0 14px 5px #e4f222aa;animation:scan 2s ease-in-out infinite alternate}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes scan{from{top:0}to{top:calc(100% - 3px)}}@keyframes pop{from{opacity:0;transform:scale(.4) rotate(-10deg)}}
+</style>
+</head>
+<body>
+<header><h1 id="title">Admin</h1>
+  <div id="tools" hidden>
+    <select id="sort" aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">By name (A-Z)</option></select>
+    <button id="refresh">Refresh</button><button id="toggle"></button><button id="share">Share QR</button><button id="slide" class="lime">Slideshow</button><button id="live">Projector view</button>
+    <select id="frame" aria-label="Photo frame"><option value="none">No frame</option><option value="classic">Classic frame</option><option value="elegant">Elegant frame</option><option value="lime">Lime frame</option></select>
+  </div>
+</header>
+<div id="login"><input type="password" id="pw" placeholder="Password" aria-label="Password"><button id="enter" class="lime">Sign in</button></div>
+<p id="status" role="status"></p>
+<div id="app" hidden>
+  <div class="row"><input id="eventName" maxlength="80" placeholder="Event name" aria-label="Event name"><input type="date" id="eventDate" aria-label="Event date"><button id="save">Save</button><span id="saved" role="status"></span></div>
+  <div id="stats"><div><b id="nItems">0</b>uploads</div><div><b id="nGuests">0</b>guests</div><div><b id="nDate">—</b>event date</div></div>
+  <div id="grid"></div>
+</div>
+<div id="show" class="full" hidden>
+  <div id="slideArea"></div><p id="caption"></p>
+  <div class="row"><button id="prev" aria-label="Previous">‹ Prev</button><button id="play" class="lime">Pause</button><button id="next" aria-label="Next">Next ›</button><button id="exit">Close</button></div>
+</div>
+<div id="qrModal" class="full" hidden><div class="box"><div class="inner">
+  <b>Scan to share your memories</b><div class="qrwrap"><div id="qr"></div></div>
+  <div class="row"><button id="copy" class="lime">Copy link</button><button id="saveQr">Download QR</button><button id="qrClose">Close</button></div>
+</div></div></div>
+<script>
+const $ = id => document.getElementById(id);
+const cache = new Map();
+let password = '', list = [], info = {}, shown = '', index = 0, current = null, timer, playing = true, loading = false;
+
+const call = (fn, ...args) => new Promise((ok, fail) =>
+  google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[fn](password, ...args));
+const event = () => new Promise((ok, fail) => google.script.run.withSuccessHandler(ok).withFailureHandler(fail).getEvent());
+const media = id => {
+  if (!cache.has(id)) cache.set(id, call('getPhoto', id).catch(e => { cache.delete(id); throw e; }));
+  return cache.get(id);
+};
+const el = (tag, text) => { const e = document.createElement(tag); if (text) e.textContent = text; return e; };
+const preview = id => 'https://drive.google.com/file/d/' + id + '/preview';
+
+function showEvent(ev) {
+  info = ev;
+  $('title').textContent = ev.name || 'Admin';
+  $('eventName').value = ev.name;
+  $('eventDate').value = ev.date;
+  $('nDate').textContent = ev.date ? ev.date.slice(8) + '.' + ev.date.slice(5, 7) : '—';
+  $('frame').value = ev.frame;
+  $('toggle').textContent = 'Guest gallery: ' + (ev.open ? 'open' : 'closed');
+}
+
+async function arrange(force) {
+  const by = $('sort').value;
+  list.sort((a, b) => by === 'old' ? a.time - b.time
+    : by === 'name' ? a.name.localeCompare(b.name) || a.time - b.time : b.time - a.time);
+  $('nItems').textContent = list.length;
+  $('nGuests').textContent = new Set(list.map(p => p.name.toLowerCase())).size;
+  $('status').textContent = list.length ? '' : 'No uploads yet. Share the guest link to begin.';
+  const key = list.map(p => p.id).join();
+  if (key === shown && !force) return;
+  shown = key;
+  const images = [];
+  $('grid').replaceChildren(...list.map((p, i) => {
+    const card = el('figure'), img = el('img'), cap = el('figcaption'), actions = el('div');
+    img.alt = (p.video ? 'Video from ' : 'Photo from ') + p.name;
+    img.onclick = () => openShow(i, false);
+    cap.append(el('b', (p.video ? '▶ ' : '') + p.name), el('div', p.message), el('small', new Date(p.time).toLocaleString('en-GB')));
+    const dl = el('a', 'Download'), del = el('button', 'Delete');
+    dl.className = 'btn';
+    if (p.video) { dl.href = 'https://drive.google.com/uc?export=download&id=' + p.id; dl.target = '_blank'; }
+    del.onclick = async () => {
+      if (del.textContent === 'Delete') return del.textContent = 'Confirm delete';
+      del.disabled = true;
+      try { await call('deletePhoto', p.id); list = list.filter(x => x.id !== p.id); arrange(); }
+      catch (e) { $('status').textContent = e.message; del.disabled = false; }
+    };
+    actions.append(dl, ' ', del);
+    card.append(img, cap, actions);
+    images.push({ p: p, img: img, dl: dl });
+    return card;
+  }));
+  for (const x of images) {
+    if (shown !== key) return;
+    try {
+      const src = await media(x.p.id);
+      if (src) x.img.src = src;
+      if (!x.p.video) { x.dl.href = src; x.dl.download = 'photo-' + x.p.time + '.jpg'; }
+    } catch (e) { x.img.alt = 'Could not load'; }
+  }
+}
+
+async function load() {
+  if (loading) return;
+  loading = true;
+  try {
+    const fresh = await call('listPhotos');
+    if ($('app').hidden) showEvent(await event());
+    $('login').hidden = true;
+    $('app').hidden = $('tools').hidden = false;
+    list = fresh;
+    arrange();
+  } catch (e) { $('status').textContent = e.message; }
+  loading = false;
+}
+
+// ---------- Slideshow ----------
+function schedule() {
+  clearTimeout(timer);
+  $('play').textContent = playing ? 'Pause' : 'Play';
+  const p = list[index];
+  if (playing && p && !p.video) timer = setTimeout(() => go(1), 5000);
+}
+async function go(dir) {
+  if (!list.length) return;
+  clearTimeout(timer);
+  index = (index + dir + list.length) % list.length;
+  const p = list[index], at = index;
+  let src;
+  try { src = p.video ? preview(p.id) : await media(p.id); } catch (e) { $('caption').textContent = 'Could not load'; return schedule(); }
+  if (at !== index || $('show').hidden) return;
+  const node = el(p.video ? 'iframe' : 'img');
+  node.src = src;
+  node.alt = '';
+  if (p.video) node.allow = 'autoplay; fullscreen';
+  $('slideArea').replaceChildren(node);
+  const side = dir < 0 ? -1 : 1;
+  node.animate([{ opacity: 0, transform: 'translateX(' + side * 70 + '%) rotateY(' + -side * 45 + 'deg) scale(.7)' },
+    { opacity: 1, transform: 'none' }], { duration: 700, easing: 'cubic-bezier(.2,.9,.3,1.1)' });
+  $('caption').textContent = (index + 1) + ' / ' + list.length + ' · ' + p.name + (p.message ? ' · ' + p.message : '');
+  schedule();
+}
+function openShow(i, auto) {
+  if (!list.length) return;
+  index = i;
+  playing = auto;
+  $('show').hidden = false;
+  go(0);
+}
+function closeShow() { clearTimeout(timer); $('show').hidden = true; $('slideArea').replaceChildren(); }
+$('slide').onclick = () => openShow(0, true);
+$('live').onclick = () => window.open(info.url + 'live.html', '_blank');
+$('frame').onchange = async () => {
+  try { await call('setFrame', $('frame').value); $('status').textContent = 'Frame saved. It applies to new photos.'; }
+  catch (e) { $('status').textContent = e.message; }
+};
+</script>
+<p style="text-align:center;font-size:12px">Built by @hassepp_</p>
+</body>
+</html>

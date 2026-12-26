@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<script src="config.js"></script>
+<script src="bridge.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f4f2ee;color:#0d0d0c;font:15px/1.4 'Inter Tight',system-ui,sans-serif;overflow-x:hidden}
+h1{margin:0;font-weight:600;letter-spacing:-2px;line-height:1;overflow-wrap:anywhere}p{margin:0}
+button,.btn,select,input,textarea{font:600 15px 'Inter Tight',system-ui,sans-serif;border:0;border-radius:8px;padding:13px 18px;background:#fff;color:#0d0d0c;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.45}.lime{background:#e4f222}.dark{background:#0d0d0c;color:#fff}
+.full{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;background:#000e;color:#fff}
+iframe{border:0;width:min(900px,100%);height:65vh}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+main{width:100%;max-width:1200px;margin:auto;min-height:100vh;padding:clamp(16px,4vw,48px);display:flex;flex-direction:column;gap:14px}
+h1{font-size:clamp(38px,8vw,76px)}
+#home{display:grid;grid-template-columns:minmax(0,1fr);align-content:start}
+.show,.form{min-width:0;display:flex;flex-direction:column;gap:12px}
+@media(min-width:860px){#home{grid-template-columns:minmax(0,1.3fr) minmax(320px,1fr);align-content:center;gap:48px}}
+.stage{position:relative;height:clamp(240px,46vh,440px);overflow:hidden;perspective:800px;touch-action:pan-y;user-select:none}
+#spin{height:max(420px,calc(100vh - 230px))}
+.card{position:absolute;left:50%;margin:0;overflow:hidden;border-radius:14px;box-shadow:0 14px 26px #0003;background:#2f5d50;color:#fff;font-size:12px;transition:transform .25s;cursor:pointer}
+.card img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.card b{position:absolute;left:12px;bottom:10px;text-shadow:0 1px 4px #000a}
+.field{width:100%;font-weight:400}input[type=file]{display:none}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#tray{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
+.shot{position:relative}.shot>*:first-child{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}.shot button{position:absolute;top:0;right:0;padding:3px 9px}
+progress{width:100%;accent-color:#0d0d0c}footer{text-align:center;font-size:12px;grid-column:1/-1}
+#intro{background:#0d0d0c;text-align:center;transition:opacity .6s,transform .6s;cursor:pointer}
+#intro.out{opacity:0;transform:scale(1.15);pointer-events:none}
+.fan{position:relative;width:110px;height:150px}
+.fan i{position:absolute;inset:0;border-radius:14px;transform-origin:50% 130%;animation:fan 1.1s .2s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes fan{from{transform:translateY(80vh) rotate(0)}to{transform:rotate(var(--r))}}
+#intro h1,#intro p{animation:rise .8s .9s both}@keyframes rise{from{opacity:0;transform:translateY(30px)}}
+#uploadPage{max-width:560px;animation:slideIn .45s ease both}@keyframes slideIn{from{opacity:0;transform:translateX(60px)}}
+.top{display:flex;align-items:center;gap:14px}.top h1{font-size:32px}
+#compose,#progress,#done{display:flex;flex-direction:column;gap:12px}
+#progress,#done{align-items:center;text-align:center;padding-top:24px}h2{margin:0;font-size:28px}
+.orbit{position:relative;width:240px;height:240px}
+#ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#0d0d0c calc(var(--p,0)*1%),#ddd9d0 0);display:grid;place-items:center}
+#ring::before{content:"";position:absolute;inset:14px;border-radius:50%;background:#f4f2ee}
+#pct{position:absolute;bottom:34px;font-size:24px}
+#fly{position:absolute;left:66px;top:42px;width:108px;height:132px;object-fit:cover;border-radius:14px;background:#2f5d50;box-shadow:0 14px 26px #0004;animation:float 1.6s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-14px) rotate(4deg)}}
+.tick{width:130px;height:130px;border-radius:50%;background:#e4f222;display:grid;place-items:center;font-size:70px;animation:pop .7s cubic-bezier(.2,1.6,.4,1) both}@keyframes pop{from{transform:scale(0) rotate(-90deg)}}
+.confetti{position:fixed;top:-20px;width:10px;height:16px;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="intro" class="full" hidden>
+  <div class="fan"><i style="--r:-30deg;background:#8c5a45"></i><i style="--r:-15deg;background:#6b3f5c"></i><i style="--r:30deg;background:#3f4a7a"></i><i style="--r:15deg;background:#2f5d50"></i><i style="--r:0deg;background:#e4f222"></i></div>
+  <h1 id="introName"></h1><p>Tap to enter</p>
+</div>
+<main id="home">
+  <section class="show"><b>Memory Card</b><h1 id="title">Memory Card</h1><p id="date"></p><div class="stage" id="hero"></div></section>
+  <section class="form">
+    <p>Share your photos and videos with us.</p>
+    <div class="two"><button class="lime" onclick="cam.click()">Take photo</button><button class="lime" onclick="vid.click()">Record video</button></div>
+    <button onclick="pick.click()">Choose from device</button>
+    <button id="toGallery">View gallery</button>
+    <input type="file" id="cam" accept="image/*" capture="environment">
+    <input type="file" id="vid" accept="video/*" capture="environment">
+    <input type="file" id="pick" accept="image/*,video/*" multiple>
+  </section>
+  <footer>Built by @hassepp_</footer>
+</main>
+<main id="uploadPage" hidden>
+  <div class="top"><button id="leave">← Back</button><h1>Your upload</h1></div>
+  <div id="compose">
+    <div id="tray"></div>
+    <button id="addMore">+ Add more</button>
+    <input class="field" id="name" maxlength="50" placeholder="Your name" aria-label="Your name">
+    <textarea class="field" id="message" maxlength="200" rows="3" placeholder="Message (optional)" aria-label="Message"></textarea>
+    <p id="status" role="status"></p>
+    <button class="lime" id="send" hidden></button>
+  </div>
+  <div id="progress" hidden>
+    <div class="orbit"><div id="ring"><b id="pct">0%</b></div><img id="fly" alt=""></div>
+    <h2 id="stage">Uploading...</h2>
+    <p id="detail" role="status"></p>
+  </div>
+  <div id="done" hidden>
+    <div class="tick">✓</div><h2>Thank you!</h2><p id="summary"></p>
+    <button class="lime" id="again">Send more</button><button id="home2">Back to home</button>
+  </div>
+</main>
+<main id="galleryPage" hidden>
+  <div class="two"><h1 id="count"></h1><button id="back" style="justify-self:end">← Back</button></div>
+  <p id="empty" role="status">Loading...</p>
+  <div class="stage" id="spin"></div>
+</main>
+<div id="viewer" class="full" hidden><div id="media"></div><button id="close">Close</button></div>
+<script>
+const $ = id => document.getElementById(id);
+const run = (fn, ...args) => new Promise((ok, fail) =>
+  google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[fn](...args));
+const COLORS = ['#2f5d50','#6b3f5c','#8c5a45','#3f4a7a','#a8743a','#35565f'];
+const cache = new Map();
+let eventInfo = {}, shots = [], photos = [], busy = false, pos = 0, startX = null, startPos = 0, moved = false;
+
+function enter() { $('intro').classList.add('out'); setTimeout(() => $('intro').hidden = true, 600); }
+function intro(name) {
+  $('introName').textContent = name;
+  $('intro').hidden = false;
+  setTimeout(enter, 3200);
+}
+$('intro').onclick = enter;
+run('getEvent').then(ev => {
+  eventInfo = ev;
+  const name = ev.name || 'Memory Card';
+  $('title').textContent = document.title = name;
+  if (ev.date) $('date').textContent = new Date(ev.date + 'T00:00').toLocaleDateString('en-GB', { dateStyle: 'full' });
+  intro(name);
+}).catch(() => {});
+
+function loadThumb(card, id) {
+  if (card.querySelector('img')) return;
+  const img = document.createElement('img');
+  img.alt = '';
+  card.prepend(img);
+  if (!cache.has(id)) cache.set(id, run('getPublicPhoto', id));
+  cache.get(id).then(src => src ? img.src = src : img.remove()).catch(() => { cache.delete(id); img.remove(); });
+}
+
+function open(p, card) {
+  if (moved) return;
+  const img = card.querySelector('img');
+  if (!p.video && !(img && img.src)) return;
+  const el = document.createElement(p.video ? 'iframe' : 'img');
+  el.src = p.video ? 'https://drive.google.com/file/d/' + p.id + '/preview' : img.src;
+  if (p.video) el.allow = 'autoplay; fullscreen';
+  else el.style.cssText = 'max-width:100%;max-height:80vh';
+  $('media').replaceChildren(el);
+  $('media').style.cssText = 'width:100%;display:flex;justify-content:center';
+  $('viewer').hidden = false;
+}
+$('close').onclick = () => { $('viewer').hidden = true; $('media').replaceChildren(); };
+
+function makeCard(p, i) {
+  const card = document.createElement('figure'), label = document.createElement('b');
+  card.className = 'card';
+  card.style.background = COLORS[i % 6];
+  label.textContent = (p.video ? '▶ ' : '') + p.name;
+  card.append(label);
+  card.onclick = () => open(p, card);
+  return card;
+}
+
+function place(card, w, h, x, y, turn) {
+  Object.assign(card.style, { width: w + 'px', height: h + 'px', marginLeft: -w / 2 + 'px', top: y + 'px',
+    transform: 'translateX(' + x + 'px) rotateY(' + turn + 'deg)' });
+}
+
+const colWidth = () => Math.max(130, Math.min(220, $('spin').clientWidth * .46));
+
+function turnTo(to) {
+  pos = Math.max(0, Math.min(to, Math.ceil(photos.length / 3) - 1));
+  const w = colWidth(), h = $('spin').clientHeight, rh = (h - 40) / 3;
+  const reach = $('spin').clientWidth / 2 / w + 1;
+  [...$('spin').children].forEach((card, i) => {
+    const d = Math.floor(i / 3) - pos;
+    place(card, w * .9, rh, d * w, 8 + (i % 3) * (rh + 12), -Math.max(-45, Math.min(45, d * 28)));
+    card.hidden = Math.abs(d) > reach;
+    if (!card.hidden && !$('galleryPage').hidden) loadThumb(card, photos[i].id);
+  });
+}
+
+function drawHero() {
+  const W = $('hero').clientWidth, H = $('hero').clientHeight;
+  if (!W) return;
+  const ch = H - 30, cw = Math.min(ch * .7, W * .55);
+  $('hero').replaceChildren(...[1, 2, 0].map((n, i) => {
+    const p = photos[n], k = [-1, 1, 0][i];
+    const card = p ? makeCard(p, n) : makeCard({ name: k ? '' : 'Capture a memory' }, n);
+    if (p) loadThumb(card, p.id); else card.onclick = () => $('cam').click();
+    place(card, k ? cw * .75 : cw, k ? ch * .8 : ch, k * cw * .9, k ? ch * .1 + 8 : 8, -38 * k);
+    return card;
+  }));
+}
+
+function render() {
+  $('count').textContent = photos.length + ' memories';
+  $('empty').textContent = photos.length ? 'Drag to spin the gallery' : 'Nothing here yet, or the gallery is closed.';
+  $('spin').replaceChildren(...photos.map(makeCard));
+  turnTo(pos);
+  drawHero();
+}
+async function refreshGallery() {
+  try { photos = await run('listPublicPhotos'); render(); }
+  catch (e) { $('empty').textContent = 'Could not load the gallery.'; }
+}
+function page(gallery) {
+  $('home').hidden = gallery;
+  $('galleryPage').hidden = !gallery;
+  if (gallery) turnTo(pos); else drawHero();
+}
+$('toGallery').onclick = () => { page(true); refreshGallery(); };
+$('back').onclick = () => page(false);
+addEventListener('resize', () => { turnTo(pos); drawHero(); });
+$('spin').onpointerdown = e => { startX = e.clientX; startPos = pos; moved = false; };
+$('hero').onpointerdown = () => moved = false;
+addEventListener('pointermove', e => {
+  if (startX === null) return;
+  if (Math.abs(e.clientX - startX) > 8) moved = true;
+  if (moved) turnTo(startPos - (e.clientX - startX) / colWidth());
+});
+const release = () => { if (startX !== null) { startX = null; turnTo(Math.round(pos)); } };
+addEventListener('pointerup', release);
+addEventListener('pointercancel', release);
+
+// ---------- Upload ----------
+function step(name) {
+  ['compose', 'progress', 'done'].forEach(id => $(id).hidden = id !== name);
+}
+function showPage(id) {
+  ['home', 'uploadPage', 'galleryPage'].forEach(x => $(x).hidden = x !== id);
+  scrollTo(0, 0);
+  if (id === 'home') drawHero();
+}
+function refresh() {
+  $('send').hidden = !shots.length;
+  $('send').textContent = 'Send ' + shots.length + (shots.length > 1 ? ' files' : ' file');
+}
+function setProgress(value) {
+  $('ring').style.setProperty('--p', value);
+  $('pct').textContent = Math.round(value) + '%';
+}
+function confetti() {
+  for (let i = 0; i < 60; i++) {
+    const bit = document.createElement('i');
+    bit.className = 'confetti';
+    bit.style.cssText = 'left:' + Math.random() * 100 + 'vw;background:' + ['#e4f222', ...COLORS][i % 7];
+    document.body.append(bit);
+    bit.animate([{ transform: 'none' }, { transform: 'translateY(110vh) rotate(' + Math.random() * 900 + 'deg)' }],
+      { duration: 1800 + Math.random() * 1600, easing: 'ease-in' }).onfinish = () => bit.remove();
+  }
+}
+function addFiles(input) {
+  for (const file of input.files) {
+    const video = file.type.startsWith('video/');
+    if (video && file.size > 200 * 1024 * 1024) { $('status').textContent = 'Videos must be 200 MB or smaller.'; continue; }
+    const shot = { file: file, video: video, el: document.createElement('div') };
+    const view = document.createElement(video ? 'video' : 'img');
+    view.src = URL.createObjectURL(file) + (video ? '#t=0.1' : '');
+    const x = document.createElement('button');
+    x.textContent = '×';
+    x.setAttribute('aria-label', 'Remove');
+    x.onclick = () => { if (busy) return; shots = shots.filter(s => s !== shot); shot.el.remove(); refresh(); };
+    shot.el.className = 'shot';
+    shot.el.append(view, x);
+    if (!video) compress(file).then(src => view.src = src).catch(() => {});
+    $('tray').append(shot.el);
+    shots.push(shot);
+  }
+  input.value = '';
+  refresh();
+  if (shots.length || $('status').textContent) { showPage('uploadPage'); step('compose'); }
+}
+['cam', 'vid', 'pick'].forEach(id => $(id).onchange = () => addFiles($(id)));
+
+function drawFrame(g, w, h) {
+  const type = eventInfo.frame;
+  if (!type || type === 'none') return;
+  const u = Math.min(w, h) / 100;
+  const band = u * 16;
+  const date = eventInfo.date ? new Date(eventInfo.date + 'T00:00').toLocaleDateString('en-GB', { dateStyle: 'long' }) : '';
+  if (type === 'elegant') {
+    const shade = g.createLinearGradient(0, h - band * 2, 0, h);
+    shade.addColorStop(0, '#0000');
+    shade.addColorStop(1, '#000c');
+    g.fillStyle = shade;
+    g.fillRect(0, h - band * 2, w, band * 2);
+    g.strokeStyle = '#fff';
+    g.lineWidth = u * .5;
+    g.strokeRect(u * 3, u * 3, w - u * 6, h - u * 6);
+  } else {
+    g.fillStyle = type === 'lime' ? '#e4f222' : '#fff';
+    g.fillRect(0, h - band, w, band);
+    g.lineWidth = u * 5;
+    g.strokeStyle = g.fillStyle;
+    g.strokeRect(0, 0, w, h);
+  }
+  g.fillStyle = type === 'elegant' ? '#fff' : '#0d0d0c';
+  g.textAlign = 'center';
+  g.font = '600 ' + u * 6 + "px 'Inter Tight', sans-serif";
+  g.fillText(eventInfo.name || '', w / 2, h - band * .48, w - u * 12);
+  g.font = '400 ' + u * 3 + "px 'Inter Tight', sans-serif";
+  g.fillText(date, w / 2, h - band * .18, w - u * 12);
+}
+
+function compress(file) {
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 2560 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = img.width * k;
+      c.height = img.height * k;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0, c.width, c.height);
+      drawFrame(g, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      ok(c.toDataURL('image/jpeg', .9));
+    };
+    img.onerror = () => fail(new Error('Unsupported image format.'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+const base64 = blob => new Promise((ok, fail) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.split(',')[1]);
+  r.onerror = () => fail(new Error('Could not read the file.'));
+  r.readAsDataURL(blob);
+});
+
+async function sendVideo(file, who, report) {
+  const key = await run('startVideo', { ...who, type: file.type, size: file.size });
+  const step = 5 * 1024 * 1024;
+  for (let at = 0; at < file.size; at += step) {
+    await run('videoChunk', key, await base64(file.slice(at, at + step)), at);
+    report(Math.min(1, (at + step) / file.size));
+  }
+}
+
+$('send').onclick = async () => {
+  if (busy) return;
+  busy = true;
+  const total = shots.length;
+  const who = { name: $('name').value, message: $('message').value };
+  let done = 0, shown = 0, target = 0;
+  step('progress');
+  setProgress(0);
+  // Animasi lancar; gambar tiada kemajuan sebenar, jadi peratus dianggarkan
+  const tick = setInterval(() => {
+    if (!shots[0]) return;
+    if (!shots[0].video) target = Math.min(target + .4, (done + .9) / total * 100);
+    shown += (target - shown) * .15;
+    setProgress(shown);
+  }, 80);
+  try {
+    while (shots.length) {
+      const shot = shots[0];
+      const view = shot.el.firstChild;
+      $('fly').src = shot.video ? '' : view.src;
+      $('stage').textContent = shot.video ? 'Uploading your video...' : 'Uploading your photo...';
+      $('detail').textContent = 'File ' + (done + 1) + ' of ' + total + '. Keep this page open.';
+      if (shot.video) await sendVideo(shot.file, who, part => target = (done + part) / total * 100);
+      else await run('uploadPhoto', { ...who, image: await compress(shot.file) });
+      shots.shift().el.remove();
+      done++;
+      target = done / total * 100;
+    }
+    setProgress(100);
+    await new Promise(ok => setTimeout(ok, 500));
+    $('summary').textContent = done + (done > 1 ? ' memories' : ' memory') + ' sent.';
+    $('status').textContent = '';
+    step('done');
+    confetti();
+  } catch (e) {
+    $('status').textContent = e.message + ' Tap Send to try again.';
+    step('compose');
+  }
+  clearInterval(tick);
+  busy = false;
+  refresh();
+  refreshGallery();
+};
+$('leave').onclick = () => { if (!busy) showPage('home'); };
+$('addMore').onclick = () => $('pick').click();
+$('again').onclick = $('home2').onclick = () => showPage('home');
+addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
+setInterval(() => { if (!document.hidden && !busy && startX === null) refreshGallery(); }, 30000);
+refreshGallery();
+</script>
+</body>
+</html>

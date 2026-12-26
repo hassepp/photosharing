@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<script src="config.js"></script>
+<script src="bridge.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+body{margin:0;height:100vh;overflow:hidden;background:#0d0d0c;color:#fff;font:600 2vmin 'Inter Tight',system-ui,sans-serif}
+#stage{position:absolute;inset:12vh 4vw 10vh;perspective:1400px}
+#stage img{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;border-radius:1.5vmin;box-shadow:0 2vmin 6vmin #000}
+h1{position:absolute;top:2vh;left:4vw;margin:0;font-size:6vmin}
+#caption{position:absolute;bottom:4vh;left:4vw;right:22vmin;font-size:3vmin;margin:0}
+#join{position:absolute;right:2vw;bottom:2vh;background:#fff;color:#000;padding:1vmin;border-radius:1vmin;text-align:center}
+#qr img,#qr canvas{width:14vmin!important;height:14vmin!important}
+#fs{position:absolute;top:3vh;right:3vw;border:0;border-radius:8px;padding:10px 16px;background:#e4f222;font:inherit;cursor:pointer}
+:fullscreen #fs{display:none}
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<button id="fs">Full screen</button>
+<div id="stage"></div>
+<p id="caption">Waiting for the first memory...</p>
+<div id="join"><div id="qr"></div>Scan to share</div>
+<script>
+const $ = id => document.getElementById(id);
+const run = (fn, ...args) => new Promise((ok, fail) =>
+  google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[fn](...args));
+const shown = new Set(), cache = new Map();
+let photos = [], index = -1;
+
+async function update() {
+  try {
+    const ev = await run('getEvent');
+    $('title').textContent = document.title = ev.name || 'Memory Card';
+    if (!$('qr').firstChild) new QRCode($('qr'), { text: ev.url, width: 300, height: 300 });
+    photos = await run('listPublicPhotos');
+    if (!photos.length) { $('stage').replaceChildren(); $('caption').textContent = 'Waiting for the first memory...'; }
+  } catch (e) {}
+}
+
+async function next() {
+  if (photos.length) {
+    // Yang baharu diluluskan dipaparkan dahulu
+    let p = photos.find(x => !shown.has(x.id));
+    if (!p) p = photos[++index % photos.length];
+    shown.add(p.id);
+    try {
+      // Semak semula setiap kali supaya item yang disembunyikan tidak keluar
+      if (!cache.has(p.id)) cache.set(p.id, await run('getPublicPhoto', p.id));
+      if (photos.some(x => x.id === p.id) && cache.get(p.id)) {
+        const img = new Image();
+        img.src = cache.get(p.id);
+        $('stage').replaceChildren(img);
+        img.animate([{ opacity: 0, transform: 'translateX(40%) rotateY(-35deg) scale(.8)' }, { opacity: 1, transform: 'none' }],
+          { duration: 900, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        img.animate([{ scale: 1 }, { scale: 1.04 }], { duration: 6000, fill: 'forwards' });
+        $('caption').textContent = (p.video ? '▶ Video · ' : '') + p.name + (p.message ? ' — ' + p.message : '');
+      }
+    } catch (e) { cache.delete(p.id); }
+  }
+  setTimeout(next, 6000);
+}
+$('fs').onclick = () => document.documentElement.requestFullscreen().catch(() => $('fs').textContent = 'Press F11');
+update().then(next);
+setInterval(update, 15000);
+</script>
+</body>
+</html>
